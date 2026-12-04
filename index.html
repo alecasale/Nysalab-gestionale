@@ -273,6 +273,28 @@
   .todo-stato.st-incorso{ background:#cfe0f0; color:#1f4e79; border-color:#b5cfe6; }
   .todo-stato.st-inattesa{ background:#f0dcae; color:#7a5410; border-color:#e6cd94; }
 
+  .badge-libera{ background:#fff; color:var(--ink-soft); border:1px dashed var(--ink-soft); }
+  .tag-area{ font-size:0.72rem; font-weight:600; padding:2px 8px; border-radius:20px; background:#eee7d6; color:#5c4f2e; }
+  .tag-pri{ font-size:0.72rem; font-weight:700; padding:2px 8px; border-radius:20px; }
+  .pri-Alta{ background:#f3d6d0; color:#a13f2b; }
+  .pri-Media{ background:#f0dcae; color:#7a5410; }
+  .pri-Bassa{ background:#e4e8e2; color:#4d5a50; }
+  .tag-avviso{ font-size:0.72rem; font-weight:700; padding:2px 8px; border-radius:20px; }
+  .av-scaduta{ background:#a13f2b; color:#fff; }
+  .av-inscadenza{ background:#f0dcae; color:#7a5410; }
+  .av-nonpianificata{ background:#eee; color:#777; }
+  .todo-stato.st-bloccata{ background:#f0dcae; color:#7a5410; border-color:#e6cd94; }
+  .todo-stato.st-completata{ background:#d9ead9; color:#2d6a2d; border-color:#bcd8bc; }
+  .todo-stato.st-annullata{ background:#eee; color:#777; border-color:#ddd; }
+  .badge-todo-bloccata{ background:#f0dcae; color:#7a5410; }
+  .todo-filtri{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
+  .todo-filtri select, .todo-filtri input[type=date]{ width:auto; max-width:200px; }
+  .todo-meta{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .giorni{ display:flex; gap:6px; flex-wrap:wrap; }
+  .giorno{ display:flex; align-items:center; gap:3px; font-size:0.85rem; cursor:pointer; }
+  .giorno input{ width:auto; }
+  .avviso-row{ display:flex; justify-content:space-between; gap:10px; padding:6px 0; border-bottom:1px solid var(--border); font-size:0.9rem; }
+
   @media (max-width: 760px){
     body{ flex-direction:column; }
     .sidebar{ width:100%; height:auto; position:relative; flex-direction:row; overflow-x:auto; align-items:center; }
@@ -351,6 +373,10 @@
     <div class="dash-section">
       <h3>Candidati disponibili</h3>
       <div id="dashCandidati"></div>
+    </div>
+    <div class="dash-section">
+      <h3 id="dashAvvisiTitle">Da tenere d'occhio</h3>
+      <div id="dashAvvisi"></div>
     </div>
     <div class="dash-section">
       <h3 id="dashTodoTitle">I tuoi prossimi impegni</h3>
@@ -450,27 +476,35 @@
     <div class="view-header">
       <div>
         <h2>Da fare</h2>
-        <div class="sub">La lista personale di ciascuna, tutta in un posto</div>
+        <div class="sub" id="todoSub">Elenco condiviso</div>
       </div>
-      <div style="display:flex; gap:8px;">
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn btn-ghost" id="todoAggiorna">↻ Aggiorna</button>
         <button class="btn btn-ghost" id="exportTodo">Esporta JSON</button>
         <button class="btn btn-ghost" id="importTodoBtn">Importa JSON</button>
         <input type="file" id="importTodoFile" accept="application/json" style="display:none;">
         <button class="btn btn-primary" id="openTodoModal">+ Nuovo da fare</button>
       </div>
     </div>
-    <div class="toolbar">
+    <div class="todo-filtri">
       <select id="todoFiltroChi">
-        <option value="">Tutti</option>
+        <option value="">Tutti i responsabili</option>
         <option>Ale</option><option>Umasha</option>
+        <option value="__nessuno">Da assegnare</option>
       </select>
-      <select id="todoFiltroStato">
-        <option value="">Tutti gli stati</option>
-        <option>Da fare</option><option>In corso</option><option>In attesa</option><option>Fatto</option>
-      </select>
+      <select id="todoFiltroArea"></select>
+      <select id="todoFiltroStato"></select>
+      <select id="todoFiltroPriorita"></select>
+      <select id="todoFiltroRicorrenza"></select>
+    </div>
+    <div class="todo-filtri">
+      <select id="todoFiltroData"></select>
+      <label style="font-size:0.85rem; color:var(--ink-soft);">dal <input type="date" id="todoDal"></label>
+      <label style="font-size:0.85rem; color:var(--ink-soft);">al <input type="date" id="todoAl"></label>
       <label style="display:flex; align-items:center; gap:6px; font-size:0.85rem; color:var(--ink-soft); cursor:pointer;">
-        <input type="checkbox" id="todoMostraCompletati" style="width:auto;"> Mostra completati
+        <input type="checkbox" id="todoMostraChiusi" style="width:auto;"> Mostra completate e annullate
       </label>
+      <button class="btn btn-small btn-ghost" id="todoReset">Azzera filtri</button>
     </div>
     <div class="card-list" id="todoList"></div>
   </div>
@@ -797,31 +831,71 @@
   <div class="modal">
     <h3 id="todoModalTitle">Nuovo da fare</h3>
     <input type="hidden" id="tId">
-    <div class="field-row">
-      <div class="field">
-        <label>Chi</label>
-        <select id="tResponsabile"><option>Ale</option><option>Umasha</option></select>
-      </div>
-      <div class="field">
-        <label>Stato</label>
-        <select id="tStato">
-          <option>Da fare</option><option>In corso</option><option>In attesa</option><option>Fatto</option>
-        </select>
-      </div>
-    </div>
     <div class="field">
-      <label>Cosa</label>
+      <label>Cosa *</label>
       <input type="text" id="tTesto" placeholder="Es. Chiamare Pippo per il preventivo">
     </div>
     <div class="field-row">
       <div class="field">
-        <label>Data</label>
+        <label>Responsabile</label>
+        <select id="tResponsabile"><option value="">Da assegnare</option><option>Ale</option><option>Umasha</option></select>
+      </div>
+      <div class="field">
+        <label>Area *</label>
+        <select id="tArea"></select>
+      </div>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label>Stato *</label>
+        <select id="tStato"></select>
+      </div>
+      <div class="field">
+        <label>Priorità *</label>
+        <select id="tPriorita"></select>
+      </div>
+    </div>
+    <div class="field">
+      <label>Progetto collegato</label>
+      <input type="text" id="tProgetto" placeholder="Facoltativo">
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label>Data pianificata</label>
         <input type="date" id="tData">
       </div>
       <div class="field">
-        <label>Ora (opzionale)</label>
+        <label>Ora</label>
         <input type="time" id="tOra">
       </div>
+      <div class="field">
+        <label>Scadenza</label>
+        <input type="date" id="tScadenza">
+      </div>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label>Ricorrenza</label>
+        <select id="tRicorrenza"></select>
+      </div>
+      <div class="field">
+        <label>Promemoria (serve la data)</label>
+        <select id="tPromemoria"></select>
+      </div>
+    </div>
+    <div class="field" id="tPers" style="display:none; background:#fff; border:1px dashed var(--border); border-radius:8px; padding:10px;">
+      <label>Ricorrenza personalizzata</label>
+      <select id="tPersTipo">
+        <option value="giorni">Ogni N giorni</option>
+        <option value="settimana">In certi giorni della settimana</option>
+      </select>
+      <div id="tPersGiorni" style="margin-top:8px;">Ogni <input type="number" id="tPersN" min="1" value="2" style="width:80px; display:inline-block;"> giorni</div>
+      <div id="tPersSettimana" style="margin-top:8px; display:none;"><div class="giorni" id="tGiorni"></div></div>
+    </div>
+    <div class="field">
+      <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+        <input type="checkbox" id="tMostraCal" style="width:auto;" checked> Mostra nel calendario (se pianificata)
+      </label>
     </div>
     <div class="field">
       <label>Note</label>
@@ -1093,6 +1167,14 @@ async function apiSave(sheetKey, data){
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // evita preflight CORS
     body: JSON.stringify({ action:'save', sheet: sheetKey, data })
+  });
+}
+// "Prendo io": lo script assegna solo se l'attività è ancora libera (risponde ok:true oppure taken:'Nome')
+async function apiClaim(sheetKey, id, who){
+  return apiCall(backendUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ action:'claim', sheet: sheetKey, id, who })
   });
 }
 async function apiDelete(sheetKey, id){
@@ -1601,15 +1683,179 @@ document.getElementById('cvFiltroDisp').addEventListener('change', renderCv);
 document.getElementById('exportCv').addEventListener('click', ()=>downloadJson(candidati,'candidati-nysalab.json'));
 
 // ================= DA FARE =================
+// Elenco condiviso: le attività possono essere "da assegnare" (nessun responsabile)
+// e chiunque dei due le prende con "Prendo io".
+const TODO_AREE = ['Gestione interna','Marketing','Sviluppo commerciale','Recruiting','Formazione','Amministrazione','Tecnologia'];
+const TODO_STATI = ['Da fare','In corso','Bloccata','Completata','Annullata'];
+const TODO_PRIORITA = ['Alta','Media','Bassa'];
+const TODO_RICORRENZE = ['Nessuna','Giornaliera','Settimanale','Mensile','Annuale','Personalizzata'];
+const TODO_PROMEMORIA = [['', 'Disattivato'], ['0', 'All\'ora prevista'], ['15', '15 minuti prima'], ['60', '1 ora prima'], ['1440', '1 giorno prima']];
+const TODO_GIORNI = [['1','L'],['2','M'],['3','M'],['4','G'],['5','V'],['6','S'],['0','D']]; // valori = getDay()
+const TODO_SOGLIA_ORE = 48;        // "in scadenza" = scadenza (a fine giornata) entro queste ore
+const TODO_ORA_PREDEFINITA = '09:00'; // se un promemoria ha data ma non ora
+const TODO_DATA_RAPIDI = ['Oggi','Questa settimana','Scadute','In scadenza','Non pianificate'];
+
+function fillOptions(id, values, primaVuota){
+  const sel = document.getElementById(id);
+  sel.innerHTML = (primaVuota ? `<option value="">${esc(primaVuota)}</option>` : '') +
+    values.map(v => Array.isArray(v) ? `<option value="${esc(v[0])}">${esc(v[1])}</option>` : `<option>${esc(v)}</option>`).join('');
+}
+fillOptions('todoFiltroArea', TODO_AREE, 'Tutte le aree');
+fillOptions('todoFiltroStato', TODO_STATI.concat(['Scaduto']), 'Tutti gli stati');
+fillOptions('todoFiltroPriorita', TODO_PRIORITA, 'Tutte le priorità');
+fillOptions('todoFiltroRicorrenza', TODO_RICORRENZE, 'Ogni ricorrenza');
+fillOptions('todoFiltroData', TODO_DATA_RAPIDI, 'Qualsiasi data');
+fillOptions('tArea', TODO_AREE);
+fillOptions('tStato', TODO_STATI);
+fillOptions('tPriorita', TODO_PRIORITA);
+fillOptions('tRicorrenza', TODO_RICORRENZE);
+fillOptions('tPromemoria', TODO_PROMEMORIA);
+document.getElementById('tGiorni').innerHTML = TODO_GIORNI.map(g =>
+  `<label class="giorno"><input type="checkbox" value="${g[0]}"> ${g[1]}</label>`).join('');
+
+// ---- stato e regole automatiche (si calcolano ogni volta, non si salvano) ----
+// i vecchi da fare hanno stati diversi: In attesa → Bloccata, Fatto → Completata
+function statoTodo(t){
+  const s = t.stato;
+  if(s === 'Fatto' || s === 'Completata') return 'Completata';
+  if(s === 'In attesa' || s === 'Bloccata') return 'Bloccata';
+  if(s === 'In corso' || s === 'Annullata') return s;
+  return 'Da fare';
+}
+function todoStatoKey(st){ return String(st).replace(/\s/g, '').toLowerCase(); }
+function todoChiuso(t){ const s = statoTodo(t); return s === 'Completata' || s === 'Annullata'; }
+function areaTodo(t){ return TODO_AREE.includes(t.area) ? t.area : (t.area || 'Gestione interna'); }
+function prioritaTodo(t){ return TODO_PRIORITA.includes(t.priorita) ? t.priorita : 'Media'; }
+function ricorrenzaTodo(t){ return TODO_RICORRENZE.includes(t.ricorrenza) ? t.ricorrenza : 'Nessuna'; }
+function todoScaduta(t){ return !todoChiuso(t) && !!t.scadenza && String(t.scadenza) < todayISO(); }
+function todoInScadenza(t){
+  if(todoChiuso(t) || !t.scadenza || todoScaduta(t)) return false;
+  const fine = new Date(t.scadenza + 'T23:59:59');
+  const ore = (fine - new Date()) / 3600000;
+  return ore >= 0 && ore <= TODO_SOGLIA_ORE;
+}
+function todoNonPianificata(t){ return !todoChiuso(t) && !t.data; }
+function todoMostraCal(t){ return String(t.mostraCalendario) !== 'no'; }
+// il promemoria "scatta" quando arriva (data+ora pianificate − anticipo); si spegne se completata/annullata
+function todoPromemoriaScattato(t){
+  if(todoChiuso(t) || !t.data) return false;
+  const p = String(t.promemoria === undefined || t.promemoria === null ? '' : t.promemoria);
+  if(p === '' || isNaN(Number(p))) return false;
+  const quando = new Date(t.data + 'T' + (t.ora || TODO_ORA_PREDEFINITA) + ':00');
+  return new Date() >= new Date(quando.getTime() - Number(p) * 60000);
+}
+function todoAvvisi(t){
+  const a = [];
+  if(todoScaduta(t)) a.push('Scaduta');
+  else if(todoInScadenza(t)) a.push('In scadenza');
+  if(todoNonPianificata(t)) a.push('Non pianificata');
+  return a;
+}
+
+// ---- ricorrenze ----
+function parseISO(iso){ const [y,m,d] = String(iso).split('-').map(Number); return new Date(y, m-1, d); }
+function addGiorniISO(iso, n){ const d = parseISO(iso); return isoFromDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)); }
+function addMesiISO(iso, n){
+  const d = parseISO(iso);
+  const tot = d.getFullYear()*12 + d.getMonth() + n;
+  const y = Math.floor(tot/12), m = tot % 12;
+  const ultimo = new Date(y, m+1, 0).getDate();       // 31 gennaio + 1 mese = 28/29 febbraio
+  return isoFromDate(new Date(y, m, Math.min(d.getDate(), ultimo)));
+}
+function diffGiorni(aISO, bISO){ return Math.round((parseISO(bISO) - parseISO(aISO)) / 86400000); }
+function leggiConfigRicorrenza(t){
+  try{ const c = typeof t.ricorrenzaConfig === 'string' ? JSON.parse(t.ricorrenzaConfig || 'null') : t.ricorrenzaConfig; return c || null; }
+  catch(e){ return null; }
+}
+// data della prossima occorrenza a partire da baseISO; null se la regola non è valida
+function prossimaData(baseISO, ricorrenza, cfg){
+  switch(ricorrenza){
+    case 'Giornaliera': return addGiorniISO(baseISO, 1);
+    case 'Settimanale': return addGiorniISO(baseISO, 7);
+    case 'Mensile': return addMesiISO(baseISO, 1);
+    case 'Annuale': return addMesiISO(baseISO, 12);
+    case 'Personalizzata':
+      if(cfg && cfg.tipo === 'giorni' && Number(cfg.n) >= 1) return addGiorniISO(baseISO, Math.floor(Number(cfg.n)));
+      if(cfg && cfg.tipo === 'settimana' && Array.isArray(cfg.giorni) && cfg.giorni.length){
+        const set = cfg.giorni.map(Number);
+        for(let i = 1; i <= 7; i++){
+          const c = addGiorniISO(baseISO, i);
+          if(set.includes(parseISO(c).getDay())) return c;
+        }
+      }
+      return null;
+  }
+  return null;
+}
+// crea (se serve) la prossima occorrenza di un'attività ricorrente appena completata
+function generaProssima(t){
+  const ric = ricorrenzaTodo(t);
+  if(ric === 'Nessuna') return null;
+  const base = t.data || t.scadenza;
+  if(!base) return null;
+  const nuovaBase = prossimaData(base, ric, leggiConfigRicorrenza(t));
+  if(!nuovaBase) return null;
+  const delta = diffGiorni(base, nuovaBase);
+  const serie = t.serieId || t.id;
+  const n = Object.assign({}, t, {
+    id: uid(), serieId: serie, stato: 'Da fare',
+    data: t.data ? nuovaBase : '',
+    scadenza: t.scadenza ? (t.data ? addGiorniISO(t.scadenza, delta) : nuovaBase) : ''
+  });
+  // evita doppioni se la stessa attività viene riaperta e completata più volte
+  if(todos.some(x => x.serieId === serie && !todoChiuso(x) && x.data === n.data && x.scadenza === n.scadenza && x.testo === n.testo)) return null;
+  return n;
+}
+async function salvaProssima(t){
+  const n = generaProssima(t);
+  if(!n) return;
+  if(!t.serieId){ t.serieId = t.id; try{ await apiSave('todo', t); }catch(e){ /* la serie si ricostruisce comunque dal testo */ } }
+  todos.push(n);
+  try{ await apiSave('todo', n); }
+  catch(e){
+    todos = todos.filter(x => x.id !== n.id);
+    alert('Ho completato l\'attività ma non sono riuscito a creare la prossima occorrenza: ' + e.message + '\nPuoi duplicarla a mano.');
+  }
+}
+
+// ---- modulo ----
+function aggiornaPannelloRicorrenza(){
+  const ric = document.getElementById('tRicorrenza').value;
+  document.getElementById('tPers').style.display = ric === 'Personalizzata' ? '' : 'none';
+  const tipo = document.getElementById('tPersTipo').value;
+  document.getElementById('tPersGiorni').style.display = tipo === 'giorni' ? '' : 'none';
+  document.getElementById('tPersSettimana').style.display = tipo === 'settimana' ? '' : 'none';
+}
+document.getElementById('tRicorrenza').addEventListener('change', aggiornaPannelloRicorrenza);
+document.getElementById('tPersTipo').addEventListener('change', aggiornaPannelloRicorrenza);
+
+function compilaModuloTodo(t){
+  document.getElementById('tId').value = t ? t.id : '';
+  setSelectValue('tResponsabile', t ? (t.responsabile || '') : whoami(), '');
+  document.getElementById('tTesto').value = t ? t.testo : '';
+  setSelectValue('tArea', t ? areaTodo(t) : 'Gestione interna');
+  document.getElementById('tStato').value = t ? statoTodo(t) : 'Da fare';
+  document.getElementById('tPriorita').value = t ? prioritaTodo(t) : 'Media';
+  document.getElementById('tProgetto').value = t ? (t.progetto || '') : '';
+  document.getElementById('tData').value = t ? (t.data || '') : '';
+  document.getElementById('tOra').value = t ? (t.ora || '') : '';
+  document.getElementById('tScadenza').value = t ? (t.scadenza || '') : '';
+  document.getElementById('tRicorrenza').value = t ? ricorrenzaTodo(t) : 'Nessuna';
+  const cfg = t ? leggiConfigRicorrenza(t) : null;
+  document.getElementById('tPersTipo').value = cfg && cfg.tipo === 'settimana' ? 'settimana' : 'giorni';
+  document.getElementById('tPersN').value = cfg && cfg.tipo === 'giorni' ? cfg.n : 2;
+  const gset = cfg && cfg.tipo === 'settimana' && Array.isArray(cfg.giorni) ? cfg.giorni.map(String) : [];
+  document.querySelectorAll('#tGiorni input').forEach(i => { i.checked = gset.includes(i.value); });
+  document.getElementById('tMostraCal').checked = t ? todoMostraCal(t) : true;
+  const pr = t && t.promemoria !== undefined && t.promemoria !== null ? String(t.promemoria) : '';
+  document.getElementById('tPromemoria').value = TODO_PROMEMORIA.some(p => p[0] === pr) ? pr : '';
+  document.getElementById('tNote').value = t ? (t.note || '') : '';
+  aggiornaPannelloRicorrenza();
+}
+
 document.getElementById('openTodoModal').addEventListener('click', ()=>{
   document.getElementById('todoModalTitle').textContent = 'Nuovo da fare';
-  document.getElementById('tId').value = '';
-  document.getElementById('tResponsabile').value = whoami();
-  document.getElementById('tStato').value = 'Da fare';
-  document.getElementById('tTesto').value = '';
-  document.getElementById('tData').value = '';
-  document.getElementById('tOra').value = '';
-  document.getElementById('tNote').value = '';
+  compilaModuloTodo(null);
   openModalEl('modalTodo');
 });
 
@@ -1617,16 +1863,45 @@ document.getElementById('saveTodo').addEventListener('click', async ()=>{
   const id = document.getElementById('tId').value;
   const testo = document.getElementById('tTesto').value.trim();
   if(!testo){ alert('Scrivi cosa c\'è da fare.'); return; }
+  const data = document.getElementById('tData').value;
+  const scadenza = document.getElementById('tScadenza').value;
+  const ric = document.getElementById('tRicorrenza').value;
+  const promemoria = document.getElementById('tPromemoria').value;
+  if(promemoria !== '' && !data){ alert('Per attivare un promemoria serve la data pianificata.'); return; }
+  let cfg = '';
+  if(ric !== 'Nessuna' && !data && !scadenza){ alert('Per una ricorrenza serve almeno la data pianificata o la scadenza.'); return; }
+  if(ric === 'Personalizzata'){
+    if(document.getElementById('tPersTipo').value === 'giorni'){
+      const n = Math.floor(Number(document.getElementById('tPersN').value));
+      if(!(n >= 1)){ alert('Indica ogni quanti giorni si ripete (almeno 1).'); return; }
+      cfg = JSON.stringify({ tipo:'giorni', n });
+    } else {
+      const giorni = Array.from(document.querySelectorAll('#tGiorni input:checked')).map(i => Number(i.value));
+      if(!giorni.length){ alert('Scegli almeno un giorno della settimana.'); return; }
+      cfg = JSON.stringify({ tipo:'settimana', giorni });
+    }
+  }
+  const prima = id ? todos.find(t=>t.id===id) : null;
   const obj = {
     id: id || uid(),
     responsabile: document.getElementById('tResponsabile').value,
     testo,
-    data: document.getElementById('tData').value,
+    data,
     ora: document.getElementById('tOra').value,
     stato: document.getElementById('tStato').value,
     note: document.getElementById('tNote').value.trim(),
-    aggiuntoDa: whoami()
+    aggiuntoDa: (prima && prima.aggiuntoDa) || whoami(),
+    area: document.getElementById('tArea').value,
+    priorita: document.getElementById('tPriorita').value,
+    progetto: document.getElementById('tProgetto').value.trim(),
+    scadenza,
+    ricorrenza: ric,
+    ricorrenzaConfig: cfg,
+    mostraCalendario: document.getElementById('tMostraCal').checked ? 'si' : 'no',
+    promemoria,
+    serieId: (prima && prima.serieId) || ''
   };
+  const statoPrima = prima ? statoTodo(prima) : null;
   if(id){
     const idx = todos.findIndex(t=>t.id===id);
     if(idx>-1) todos[idx] = obj;
@@ -1639,6 +1914,7 @@ document.getElementById('saveTodo').addEventListener('click', async ()=>{
     alert('Errore di salvataggio sul foglio: ' + e.message);
     return;
   }
+  if(statoTodo(obj) === 'Completata' && statoPrima !== 'Completata') await salvaProssima(obj);
   closeModal('modalTodo');
   renderTodo();
   renderDashboard();
@@ -1648,13 +1924,7 @@ function editTodo(id){
   const t = todos.find(x=>x.id===id);
   if(!t) return;
   document.getElementById('todoModalTitle').textContent = 'Modifica da fare';
-  document.getElementById('tId').value = t.id;
-  setSelectValue('tResponsabile', t.responsabile, 'Ale');
-  document.getElementById('tStato').value = statoTodo(t);
-  document.getElementById('tTesto').value = t.testo;
-  document.getElementById('tData').value = t.data || '';
-  document.getElementById('tOra').value = t.ora || '';
-  document.getElementById('tNote').value = t.note || '';
+  compilaModuloTodo(t);
   openModalEl('modalTodo');
 }
 
@@ -1670,17 +1940,11 @@ async function deleteTodo(id){
   renderTodo(); renderDashboard();
 }
 
-// stato "normalizzato": i vecchi da fare senza stato valgono "Da fare"
-function statoTodo(t){
-  return ['In corso', 'In attesa', 'Fatto'].includes(t.stato) ? t.stato : 'Da fare';
-}
-function todoStatoKey(st){ return String(st).replace(/\s/g, '').toLowerCase(); }
-
 // cambia lo stato e, se il salvataggio fallisce, lo rimette com'era (sul foglio non è cambiato nulla)
 async function cambiaStatoTodo(id, nuovo){
   const t = todos.find(x=>x.id===id);
   if(!t) return;
-  const prima = t.stato;
+  const prima = t.stato, statoPrima = statoTodo(t);
   t.stato = nuovo;
   renderTodo(); renderDashboard();
   try{
@@ -1689,6 +1953,11 @@ async function cambiaStatoTodo(id, nuovo){
     t.stato = prima;
     renderTodo(); renderDashboard();
     alert('Non sono riuscito a salvare il cambio di stato, quindi l\'ho annullato: ' + e.message);
+    return;
+  }
+  if(nuovo === 'Completata' && statoPrima !== 'Completata'){
+    await salvaProssima(t);
+    renderTodo(); renderDashboard();
   }
 }
 function setTodoStato(id, nuovo){
@@ -1696,53 +1965,140 @@ function setTodoStato(id, nuovo){
   if(!t || statoTodo(t) === nuovo) return;
   return cambiaStatoTodo(id, nuovo);
 }
-// la casella di spunta: un da fare aperto (qualunque stato) diventa Fatto; uno Fatto torna "Da fare"
+// la casella di spunta: un da fare aperto diventa Completata; uno chiuso torna "Da fare"
 function toggleTodoDone(id){
   const t = todos.find(x=>x.id===id);
   if(!t) return;
-  return cambiaStatoTodo(id, statoTodo(t) === 'Fatto' ? 'Da fare' : 'Fatto');
+  return cambiaStatoTodo(id, statoTodo(t) === 'Completata' ? 'Da fare' : 'Completata');
 }
 
-function renderTodo(){
-  const fChi = document.getElementById('todoFiltroChi').value;
-  const fStato = document.getElementById('todoFiltroStato').value;
-  const mostraCompletati = document.getElementById('todoMostraCompletati').checked;
-  let list = todos.filter(t=>{
-    if(fChi && t.responsabile !== fChi) return false;
-    if(fStato) return statoTodo(t) === fStato;   // se scegli uno stato, vale quello (anche "Fatto")
-    if(!mostraCompletati && statoTodo(t) === 'Fatto') return false;
-    return true;
-  });
-  list.sort((a,b)=>{
-    const fa = statoTodo(a) === 'Fatto', fb = statoTodo(b) === 'Fatto';
-    if(fa !== fb) return fa ? 1 : -1;   // prima i da fare aperti, in fondo i fatti
-    return (a.data||'9999').localeCompare(b.data||'9999') || (a.ora||'99:99').localeCompare(b.ora||'99:99');
-  });
-  const container = document.getElementById('todoList');
-  if(list.length===0){
-    container.innerHTML = '<div class="empty-state">Nessun da fare qui. Aggiungine uno per iniziare.</div>';
+// ---- assegnazione ----
+async function ricaricaTodo(){
+  try{ todos = await apiList('todo'); }
+  catch(e){ alert('Non sono riuscito ad aggiornare la lista: ' + e.message); return false; }
+  renderTodo(); renderDashboard();
+  return true;
+}
+async function prendoIo(id){
+  const t = todos.find(x=>x.id===id);
+  if(!t) return;
+  const chi = whoami();
+  let r;
+  try{ r = await apiClaim('todo', id, chi); }
+  catch(e){ alert('Non sono riuscito a prendere l\'attività: ' + e.message); return; }
+  if(r && r.ok){
+    t.responsabile = chi;
+    renderTodo(); renderDashboard();
     return;
   }
+  if(r && r.taken) alert('Nel frattempo l\'ha già presa ' + r.taken + '. Aggiorno la lista.');
+  else alert('Questa attività non esiste più. Aggiorno la lista.');
+  await ricaricaTodo();
+}
+async function rilascia(id){
+  const t = todos.find(x=>x.id===id);
+  if(!t) return;
+  const prima = t.responsabile;
+  t.responsabile = '';
+  renderTodo(); renderDashboard();
+  try{ await apiSave('todo', t); }
+  catch(e){
+    t.responsabile = prima;
+    renderTodo(); renderDashboard();
+    alert('Non sono riuscito a rimetterla tra quelle da assegnare, quindi l\'ho annullato: ' + e.message);
+  }
+}
+
+// ---- elenco e filtri ----
+function lunediISO(){
+  const d = new Date(); const g = (d.getDay() + 6) % 7;
+  return isoFromDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() - g));
+}
+function todoPassaFiltri(t){
+  const v = id => document.getElementById(id).value;
+  const chi = v('todoFiltroChi');
+  if(chi === '__nessuno'){ if(t.responsabile) return false; }
+  else if(chi && t.responsabile !== chi) return false;
+  if(v('todoFiltroArea') && areaTodo(t) !== v('todoFiltroArea')) return false;
+  if(v('todoFiltroPriorita') && prioritaTodo(t) !== v('todoFiltroPriorita')) return false;
+  if(v('todoFiltroRicorrenza') && ricorrenzaTodo(t) !== v('todoFiltroRicorrenza')) return false;
+  const st = v('todoFiltroStato');
+  if(st === 'Scaduto'){ if(!todoScaduta(t)) return false; }
+  else if(st){ if(statoTodo(t) !== st) return false; }          // scegliendo uno stato vale solo quello
+  else if(!document.getElementById('todoMostraChiusi').checked && todoChiuso(t)) return false;
+  const dr = v('todoFiltroData');
+  if(dr === 'Oggi'){ if(t.data !== todayISO()) return false; }
+  else if(dr === 'Questa settimana'){ if(!t.data || t.data < lunediISO() || t.data > addGiorniISO(lunediISO(), 6)) return false; }
+  else if(dr === 'Scadute'){ if(!todoScaduta(t)) return false; }
+  else if(dr === 'In scadenza'){ if(!todoInScadenza(t)) return false; }
+  else if(dr === 'Non pianificate'){ if(!todoNonPianificata(t)) return false; }
+  const dal = v('todoDal'), al = v('todoAl');
+  if(dal && (!t.data || t.data < dal)) return false;
+  if(al && (!t.data || t.data > al)) return false;
+  return true;
+}
+function formatDataBreve(iso){
+  if(!iso) return '';
+  const [y,m,d] = String(iso).split('-');
+  return `${d}/${m}/${y}`;
+}
+function renderTodo(){
+  const rank = { Alta:0, Media:1, Bassa:2 };
+  const list = todos.filter(todoPassaFiltri);
+  list.sort((a,b)=>{
+    const ca = todoChiuso(a), cb = todoChiuso(b);
+    if(ca !== cb) return ca ? 1 : -1;   // prima gli aperti, in fondo i chiusi
+    return (a.data||a.scadenza||'9999').localeCompare(b.data||b.scadenza||'9999')
+        || rank[prioritaTodo(a)] - rank[prioritaTodo(b)]
+        || (a.ora||'99:99').localeCompare(b.ora||'99:99');
+  });
+  const container = document.getElementById('todoList');
+  const liberi = todos.filter(t=>!t.responsabile && !todoChiuso(t)).length;
+  document.getElementById('todoSub').textContent = liberi
+    ? `Elenco condiviso · ${liberi} ${liberi===1?'attività da assegnare':'attività da assegnare'}`
+    : 'Elenco condiviso: chi vuole prende un\'attività con "Prendo io"';
+  if(list.length===0){
+    container.innerHTML = '<div class="empty-state">Nessun da fare con questi filtri. Aggiungine uno per iniziare.</div>';
+    return;
+  }
+  const chiSono = whoami();
   container.innerHTML = list.map(t=>{
     const stato = statoTodo(t);
-    const done = stato === 'Fatto';
-    const quando = [t.data, t.ora].filter(Boolean).join(' · ');
+    const done = todoChiuso(t);
+    const pri = prioritaTodo(t);
+    const ric = ricorrenzaTodo(t);
+    const quando = [t.data ? formatDataBreve(t.data) : '', t.ora].filter(Boolean).join(' · ');
+    const avvisi = todoAvvisi(t).map(a => `<span class="tag-avviso av-${todoStatoKey(a)}">${esc(a)}</span>`).join('');
+    const persona = t.responsabile
+      ? `<span class="badge-persona badge-persona-${esc(t.responsabile)}">${esc(t.responsabile)}</span>`
+      : `<span class="badge-persona badge-libera">Da assegnare</span>`;
     return `
     <div class="item-card">
       <div class="todo-item ${done ? 'done' : ''}">
-        <div class="todo-check ${done ? 'checked' : ''}" onclick="toggleTodoDone('${t.id}')">${done ? '✓' : ''}</div>
+        <div class="todo-check ${stato==='Completata' ? 'checked' : ''}" onclick="toggleTodoDone('${t.id}')">${stato==='Completata' ? '✓' : ''}</div>
         <div class="todo-body">
           <div class="todo-text">${esc(t.testo)}</div>
           <div class="todo-meta">
-            <span class="badge-persona badge-persona-${esc(t.responsabile)}">${esc(t.responsabile)}</span>
-            ${done ? '' : `<select class="todo-stato st-${todoStatoKey(stato)}" onchange="setTodoStato('${t.id}', this.value)" title="Cambia stato">
-              ${['Da fare','In corso','In attesa'].map(o=>`<option${o===stato?' selected':''}>${o}</option>`).join('')}
-            </select>`}
-            ${quando ? ' · '+esc(quando) : ''}
+            ${persona}
+            <span class="tag-area">${esc(areaTodo(t))}</span>
+            <span class="tag-pri pri-${pri}">${esc(pri)}</span>
+            <select class="todo-stato st-${todoStatoKey(stato)}" onchange="setTodoStato('${t.id}', this.value)" title="Cambia stato">
+              ${TODO_STATI.map(o=>`<option${o===stato?' selected':''}>${o}</option>`).join('')}
+            </select>
+            ${avvisi}
+          </div>
+          <div class="todo-meta">
+            ${quando ? '📅 ' + esc(quando) : ''}
+            ${t.scadenza ? ` · ⏳ scadenza ${esc(formatDataBreve(t.scadenza))}` : ''}
+            ${ric !== 'Nessuna' ? ` · ↻ ${esc(ric.toLowerCase())}` : ''}
+            ${t.progetto ? ` · 📁 ${esc(t.progetto)}` : ''}
+            ${String(t.promemoria||'') !== '' && !done ? ' · 🔔' : ''}
           </div>
           ${t.note ? `<div class="item-notes">${esc(t.note)}</div>` : ''}
         </div>
         <div class="item-actions">
+          ${!t.responsabile && !done ? `<button class="btn btn-small btn-primary" onclick="prendoIo('${t.id}')">Prendo io</button>` : ''}
+          ${t.responsabile === chiSono && !done ? `<button class="btn btn-small btn-ghost" onclick="rilascia('${t.id}')">Rilascia</button>` : ''}
           <button class="btn btn-small btn-ghost" onclick="editTodo('${t.id}')">Modifica</button>
           <button class="btn btn-small btn-danger" onclick="deleteTodo('${t.id}')">Elimina</button>
         </div>
@@ -1750,9 +2106,24 @@ function renderTodo(){
     </div>`;
   }).join('');
 }
-document.getElementById('todoFiltroChi').addEventListener('change', renderTodo);
-document.getElementById('todoFiltroStato').addEventListener('change', renderTodo);
-document.getElementById('todoMostraCompletati').addEventListener('change', renderTodo);
+['todoFiltroChi','todoFiltroArea','todoFiltroStato','todoFiltroPriorita','todoFiltroRicorrenza','todoFiltroData','todoDal','todoAl','todoMostraChiusi']
+  .forEach(id => document.getElementById(id).addEventListener('change', renderTodo));
+document.getElementById('todoReset').addEventListener('click', ()=>{
+  ['todoFiltroChi','todoFiltroArea','todoFiltroStato','todoFiltroPriorita','todoFiltroRicorrenza','todoFiltroData','todoDal','todoAl']
+    .forEach(id => { document.getElementById(id).value = ''; });
+  document.getElementById('todoMostraChiusi').checked = false;
+  renderTodo();
+});
+document.getElementById('todoAggiorna').addEventListener('click', ricaricaTodo);
+// l'altro socio può aver preso o aggiunto attività: rinfresco quando apro la sezione e ogni 90 secondi finché è aperta
+document.querySelector('.nav-btn[data-view="todo"]').addEventListener('click', ()=>{ if(backendUrl) ricaricaTodo(); });
+setInterval(()=>{
+  if(!backendUrl || document.hidden) return;
+  if(!document.getElementById('view-todo').classList.contains('active')) return;
+  if(document.querySelector('.modal-overlay.active')) return;
+  ricaricaTodo();
+}, 90000);
+
 document.getElementById('exportTodo').addEventListener('click', ()=>downloadJson(todos,'da-fare-nysalab.json'));
 document.getElementById('importTodoBtn').addEventListener('click', ()=> document.getElementById('importTodoFile').click());
 document.getElementById('importTodoFile').addEventListener('change', async (e)=>{
@@ -1763,7 +2134,7 @@ document.getElementById('importTodoFile').addEventListener('change', async (e)=>
   if(done){ todos = await apiList('todo'); renderTodo(); renderDashboard(); }
 });
 // aggiorna la lista "da fare" quando si cambia "Chi sei" in sidebar, per la dashboard personalizzata
-document.getElementById('whoamiSelect').addEventListener('change', renderDashboard);
+document.getElementById('whoamiSelect').addEventListener('change', ()=>{ renderDashboard(); renderTodo(); });
 
 // ================= EVENTI =================
 const EV_CAT_ORDER = { 'Formazione':1, 'Tecnologia e innovazione':2, 'Gestione aziendale':3, 'HR':4 };
@@ -2368,7 +2739,7 @@ function renderDashboard(){
   const attivi = progetti.filter(p=>p.stato==='In corso').length;
   const daAvviare = progetti.filter(p=>p.stato==='Da avviare').length;
   const disponibili = candidati.filter(v=>v.disponibilita==='Disponibile').length;
-  const daFareAperti = todos.filter(t=>statoTodo(t)!=='Fatto').length;
+  const daFareAperti = todos.filter(t=>!todoChiuso(t)).length;
   const eventiInArrivo = eventi.filter(isEventoFuturo).length;
   document.getElementById('statGrid').innerHTML = `
     <div class="stat-card"><div class="num">${progetti.length}</div><div class="label">Progetti totali</div></div>
@@ -2420,9 +2791,18 @@ function renderDashboard(){
 
   const chi = whoami();
   document.getElementById('dashTodoTitle').textContent = `I prossimi impegni di ${chi}`;
-  const mieiTodo = todos.filter(t=>t.responsabile===chi && statoTodo(t)!=='Fatto')
-    .sort((a,b)=> (a.data||'9999').localeCompare(b.data||'9999') || (a.ora||'99:99').localeCompare(b.ora||'99:99'))
+  const mieiTodo = todos.filter(t=>t.responsabile===chi && !todoChiuso(t))
+    .sort((a,b)=> (a.data||a.scadenza||'9999').localeCompare(b.data||b.scadenza||'9999') || (a.ora||'99:99').localeCompare(b.ora||'99:99'))
     .slice(0,6);
+  // avvisi: scadute, in scadenza e promemoria scattati (le mie e quelle ancora da assegnare)
+  const avvisi = todos.filter(t=>(t.responsabile===chi || !t.responsabile) && (todoScaduta(t) || todoInScadenza(t) || todoPromemoriaScattato(t)))
+    .sort((a,b)=> (a.scadenza||a.data||'9999').localeCompare(b.scadenza||b.data||'9999'));
+  document.getElementById('dashAvvisi').innerHTML = avvisi.length ? avvisi.slice(0,8).map(t=>{
+    const etich = todoScaduta(t) ? 'Scaduta' : todoInScadenza(t) ? 'In scadenza' : '🔔 Promemoria';
+    const cls = todoScaduta(t) ? 'av-scaduta' : todoInScadenza(t) ? 'av-inscadenza' : 'av-nonpianificata';
+    const quando = t.scadenza ? 'scadenza ' + formatDataBreve(t.scadenza) : [t.data ? formatDataBreve(t.data) : '', t.ora].filter(Boolean).join(' · ');
+    return `<div class="avviso-row"><span>${esc(t.testo)}${t.responsabile ? '' : ' <em style="color:var(--ink-soft);">(da assegnare)</em>'}</span><span><span class="tag-avviso ${cls}">${etich}</span> <span style="color:var(--ink-soft); font-size:0.82rem;">${esc(quando)}</span></span></div>`;
+  }).join('') : '<div class="empty-state">Niente di urgente.</div>';
   const dt = document.getElementById('dashTodo');
   dt.innerHTML = mieiTodo.length ? mieiTodo.map(t=>{
     const quando = [t.data, t.ora].filter(Boolean).join(' · ');
